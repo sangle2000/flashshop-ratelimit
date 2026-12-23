@@ -1,9 +1,19 @@
-import { Controller, Get, Post, Param, Req, ConflictException, UnauthorizedException } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Post,
+  Param,
+  Req,
+  ConflictException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
 
-const bought = new Map<string, Set<string>>();
+const bought = new Map<string, Set<string>>(); // campaignId -> userId
 
 @Controller()
 export class ShopController {
+  @SkipThrottle()
   @Get("health")
   health() {
     return { status: "ok" };
@@ -17,6 +27,13 @@ export class ShopController {
     ];
   }
 
+  @Throttle({
+    default: {
+      ttl: 60_000,
+      limit: (ctx) =>
+        ctx.switchToHttp().getRequest().user?.plan === "pro" ? 600 : 60,
+    },
+  })
   @Get("me")
   me(@Req() req: any) {
     if (!req.user) throw new UnauthorizedException();
@@ -28,7 +45,10 @@ export class ShopController {
     if (!req.user) throw new UnauthorizedException();
     const set = bought.get(id) ?? new Set<string>();
     bought.set(id, set);
-    if (set.has(req.user.sub)) throw new ConflictException("Ban da mua san pham cua chien dich nay roi.");
+    if (set.has(req.user.sub))
+      throw new ConflictException(
+        "Ban da mua san pham cua chien dich nay roi.",
+      );
     set.add(req.user.sub);
     return { ok: true, campaign: id, user: req.user.sub };
   }
